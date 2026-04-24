@@ -1,167 +1,207 @@
-'use client'
+"use client";
 
-import { useState, useRef } from 'react'
-import { toPng } from 'html-to-image'
-import CardEditor from '@/components/CardEditor'
-import CardPreview from '@/components/CardPreview'
-import StylePanel from '@/components/StylePanel'
-import TemplatesPanel from '@/components/TemplatesPanel'
-import { CardData, Template } from '@/lib/types'
-import { DEFAULT_CARD_DATA } from '@/lib/constants'
-import { extractDominantColors, rgbToHex } from '@/lib/utils'
+import { useRef, useState } from "react";
+import CardEditor from "@/components/CardEditor";
+import CardPreview from "@/components/CardPreview";
+import { CardData } from "@/types";
+
+const DEFAULT_CARD: CardData = {
+  fullName: "",
+  jobTitle: "",
+  companyName: "",
+  email: "",
+  phone: "",
+  website: "",
+  logoUrl: null,
+  backgroundColor: "#0f172a",
+  textColor: "#f8fafc",
+  accentColor: "#6366f1",
+};
 
 export default function Home() {
-  const [cardData, setCardData] = useState<CardData>(DEFAULT_CARD_DATA)
-  const [isExtracting, setIsExtracting] = useState(false)
-  const cardPreviewRef = useRef<HTMLDivElement>(null)
+  const [cardData, setCardData] = useState<CardData>(DEFAULT_CARD);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
-  const handleDataChange = (updates: Partial<CardData>) => {
-    setCardData(prev => ({ ...prev, ...updates }))
-  }
-
-  const handleLogoUpload = async (logoUrl: string) => {
-    setCardData(prev => ({ ...prev, logoUrl }))
-
-    // Extract dominant colors
+  const handleDownload = async () => {
+    if (!cardRef.current) return;
+    setIsDownloading(true);
     try {
-      setIsExtracting(true)
-      const colors = await extractDominantColors(logoUrl)
-      if (colors && colors.length >= 2) {
-        const bgColor = rgbToHex(colors[0][0], colors[0][1], colors[0][2])
-        const accentColor = rgbToHex(colors[1][0], colors[1][1], colors[1][2])
-        setCardData(prev => ({
-          ...prev,
-          backgroundColor: bgColor,
-          accentColor: accentColor,
-        }))
-      }
-    } catch (error) {
-      console.error('Error extracting colors:', error)
+      const html2canvas = (await import("html2canvas")).default;
+      const canvas = await html2canvas(cardRef.current, {
+        scale: 3,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: null,
+        logging: false,
+      });
+      const link = document.createElement("a");
+      link.download = `${cardData.fullName || "business-card"}-cardforge.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } catch (err) {
+      console.error("Download failed:", err);
+      alert("Download failed. Please try again.");
     } finally {
-      setIsExtracting(false)
+      setIsDownloading(false);
     }
-  }
-
-  const handleExtractWebsiteColors = async () => {
-    if (!cardData.websiteUrl) {
-      alert('Please enter a website URL first')
-      return
-    }
-
-    try {
-      setIsExtracting(true)
-      const response = await fetch(`/api/extract-colors?url=${encodeURIComponent(cardData.websiteUrl)}`)
-      const data = await response.json()
-
-      if (data.colors && data.colors.length > 0) {
-        setCardData(prev => ({
-          ...prev,
-          backgroundColor: data.colors[0],
-          accentColor: data.colors[1] || data.colors[0],
-        }))
-      }
-    } catch (error) {
-      console.error('Error extracting website colors:', error)
-      alert('Failed to extract colors from website')
-    } finally {
-      setIsExtracting(false)
-    }
-  }
-
-  const handleLoadTemplate = (template: Template) => {
-    setCardData(template.card_data)
-  }
-
-  const handlePrint = () => {
-    window.print()
-  }
-
-  const handleDownloadPNG = async () => {
-    if (cardPreviewRef.current) {
-      try {
-        const dataUrl = await toPng(cardPreviewRef.current, {
-          pixelRatio: 3,
-        })
-        const link = document.createElement('a')
-        link.href = dataUrl
-        link.download = 'business-card.png'
-        link.click()
-      } catch (error) {
-        console.error('Error downloading image:', error)
-        alert('Failed to download card as PNG')
-      }
-    }
-  }
+  };
 
   return (
-    <main className="min-h-screen bg-gray-900 flex">
-      {/* Left Panel - Editor */}
-      <div className="w-full md:w-96 bg-gray-800 text-white overflow-y-auto border-r border-gray-700">
-        <div className="p-8">
-          <h1 className="text-3xl font-bold mb-2" style={{ fontFamily: 'DM Serif Display' }}>
-            CardForge
-          </h1>
-          <p className="text-gray-400 mb-8">Premium business card generator</p>
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap');
 
-          {/* Editor Section */}
-          <CardEditor
-            cardData={cardData}
-            onDataChange={handleDataChange}
-            onLogoUpload={handleLogoUpload}
-          />
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-          {/* Style Panel */}
-          <StylePanel
-            cardData={cardData}
-            onDataChange={handleDataChange}
-            onExtractWebsiteColors={handleExtractWebsiteColors}
-          />
+        body {
+          font-family: 'DM Sans', 'Sora', sans-serif;
+          background: #060a0f;
+          color: #e2e8f0;
+          min-height: 100vh;
+        }
 
-          {/* Templates Panel */}
-          <TemplatesPanel
-            cardData={cardData}
-            onLoadTemplate={handleLoadTemplate}
-          />
+        .app-container {
+          display: grid;
+          grid-template-columns: 360px 1fr;
+          height: 100vh;
+          overflow: hidden;
+        }
 
-          {/* Action Buttons */}
-          <div className="mt-8 space-y-2 print:hidden">
-            <button
-              onClick={handlePrint}
-              className="w-full py-3 px-4 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition-colors"
-            >
-              🖨️ Print Card
-            </button>
-            <button
-              onClick={handleDownloadPNG}
-              className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold transition-colors"
-            >
-              💾 Download PNG
-            </button>
+        .preview-panel {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 48px;
+          position: relative;
+          overflow: hidden;
+          background: radial-gradient(ellipse 80% 60% at 50% 50%, #0e1521 0%, #060a0f 100%);
+        }
+
+        /* Dot grid background */
+        .preview-panel::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background-image: radial-gradient(circle, rgba(99,102,241,0.18) 1px, transparent 1px);
+          background-size: 32px 32px;
+          pointer-events: none;
+        }
+
+        .preview-label {
+          position: absolute;
+          top: 28px;
+          left: 0;
+          right: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          font-size: 11px;
+          font-weight: 600;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: #334155;
+        }
+
+        .preview-label-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #22c55e;
+          animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        .card-wrap {
+          position: relative;
+          transition: transform 0.3s ease;
+        }
+
+        .card-wrap:hover {
+          transform: translateY(-4px);
+        }
+
+        .card-shadow {
+          position: absolute;
+          inset: 20px;
+          background: rgba(99,102,241,0.15);
+          filter: blur(40px);
+          border-radius: 20px;
+          z-index: 0;
+          transition: background 0.4s ease;
+        }
+
+        .card-inner {
+          position: relative;
+          z-index: 1;
+        }
+
+        .preview-hint {
+          position: absolute;
+          bottom: 28px;
+          font-size: 12px;
+          color: #1e293b;
+          letter-spacing: 0.02em;
+        }
+
+        @media (max-width: 900px) {
+          .app-container {
+            grid-template-columns: 1fr;
+            grid-template-rows: auto 1fr;
+            height: auto;
+            overflow: auto;
+          }
+          .preview-panel {
+            min-height: 300px;
+            padding: 32px 16px;
+            order: -1;
+          }
+          .card-wrap {
+            transform: scale(0.65);
+          }
+          .card-wrap:hover {
+            transform: scale(0.65) translateY(-4px);
+          }
+        }
+      `}</style>
+
+      <div className="app-container">
+        {/* Left: Editor */}
+        <CardEditor
+          data={cardData}
+          onChange={setCardData}
+          onDownload={handleDownload}
+          isDownloading={isDownloading}
+        />
+
+        {/* Right: Preview */}
+        <div className="preview-panel">
+          <div className="preview-label">
+            <span className="preview-label-dot" />
+            Live Preview
+          </div>
+
+          <div className="card-wrap">
+            <div
+              className="card-shadow"
+              style={{ background: `${cardData.accentColor}28` }}
+            />
+            <div className="card-inner">
+              <CardPreview ref={cardRef} data={cardData} />
+            </div>
+          </div>
+
+          <div className="preview-hint">
+            Hover to lift · Download to save as PNG
           </div>
         </div>
       </div>
-
-      {/* Right Panel - Preview */}
-      <div className="flex-1 bg-gradient-to-b from-gray-100 to-gray-200 flex items-center justify-center p-8 md:p-16 dot-grid-bg">
-        <div
-          className="w-full"
-          style={{
-            maxWidth: '560px',
-            aspectRatio: '3.5 / 2',
-          }}
-        >
-          <div ref={cardPreviewRef} id="cardPreviewContainer">
-            <CardPreview cardData={cardData} />
-          </div>
-        </div>
-      </div>
-
-      {/* Status indicator */}
-      {isExtracting && (
-        <div className="fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg">
-          Extracting colors...
-        </div>
-      )}
-    </main>
-  )
+    </>
+  );
 }
