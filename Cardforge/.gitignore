@@ -1,0 +1,14 @@
+.env.local
+.env.local.local
+node_modules/
+.next/
+build/
+dist/
+.DS_Store
+*.log
+.yarn/cache
+.yarn/unplugged
+.yarn/build-cache
+.yarn/install-state.gz
+.pnp.*
+.vercel
