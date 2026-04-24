@@ -2,12 +2,20 @@
 
 import { ExtractedColors } from "@/types";
 
+function defaultColors(): ExtractedColors {
+  return {
+    background: "#0f172a",
+    text: "#f8fafc",
+    accent: "#6366f1",
+  };
+}
+
+// Extract colors from an uploaded image (data URL) using canvas - works fine for local files
 export async function extractColorsFromImage(
   imageUrl: string
 ): Promise<ExtractedColors> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.onload = () => {
       const canvas = document.createElement("canvas");
       const size = 80;
@@ -26,7 +34,6 @@ export async function extractColorsFromImage(
         const b = Math.round(data[i + 2] / 32) * 32;
         const a = data[i + 3];
         if (a < 128) continue;
-
         const key = `${r},${g},${b}`;
         if (!buckets[key]) buckets[key] = { r, g, b, count: 0 };
         buckets[key].count++;
@@ -35,54 +42,53 @@ export async function extractColorsFromImage(
       const sorted = Object.values(buckets).sort((a, b) => b.count - a.count);
       if (sorted.length === 0) return resolve(defaultColors());
 
-      const primary = sorted[0];
-      const accent = sorted.find((c) => {
-        const brightness = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
-        return (
-          brightness > 40 &&
-          brightness < 220 &&
-          (Math.abs(c.r - primary.r) > 30 ||
-           Math.abs(c.g - primary.g) > 30 ||
-           Math.abs(c.b - primary.b) > 30)
-        );
-      }) || sorted[1] || primary;
+      const toHex = (c: { r: number; g: number; b: number }) =>
+        "#" + [c.r, c.g, c.b].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-      const bgColor = toHex(primary.r, primary.g, primary.b);
-      const brightness = (primary.r * 299 + primary.g * 587 + primary.b * 114) / 1000;
-      const textColor = brightness > 128 ? "#0f172a" : "#f8fafc";
-      const accentColor = toHex(accent.r, accent.g, accent.b);
+      // Find darkest, lightest, most saturated
+      const withLum = sorted.map((c) => ({
+        ...c,
+        lum: 0.299 * c.r + 0.587 * c.g + 0.114 * c.b,
+        sat: Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b),
+      }));
+      withLum.sort((a, b) => a.lum - b.lum);
 
-      resolve({ background: bgColor, text: textColor, accent: accentColor });
+      const background = toHex(withLum[0]);
+      const lightEnd = withLum[withLum.length - 1];
+      const text = lightEnd.lum > 180 ? toHex(lightEnd) : "#f8fafc";
+      const accentCands = withLum.filter((c) => c !== withLum[0] && c !== lightEnd);
+      accentCands.sort((a, b) => b.sat - a.sat);
+      const accent = accentCands[0] ? toHex(accentCands[0]) : "#6366f1";
+
+      resolve({ background, text, accent });
     };
     img.onerror = () => resolve(defaultColors());
     img.src = imageUrl;
   });
 }
 
+// Extract colors from a website URL by calling our server-side API (avoids CORS)
 export async function extractColorsFromWebsite(
   websiteUrl: string
 ): Promise<ExtractedColors> {
   try {
     let url = websiteUrl.trim();
+    if (!url) return defaultColors();
     if (!url.startsWith("http")) url = "https://" + url;
-    const parsed = new URL(url);
-    const domain = parsed.hostname;
-    const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
-    return await extractColorsFromImage(faviconUrl);
+
+    const apiUrl = `/api/extract-colors?url=${encodeURIComponent(url)}`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) return defaultColors();
+
+    const data = await res.json();
+    if (data.error) return defaultColors();
+
+    return {
+      background: data.background || defaultColors().background,
+      text: data.text || defaultColors().text,
+      accent: data.accent || defaultColors().accent,
+    };
   } catch {
     return defaultColors();
   }
-}
-
-function toHex(r: number, g: number, b: number): string {
-  return (
-    "#" +
-    [r, g, b]
-      .map((v) => Math.min(255, v).toString(16).padStart(2, "0"))
-      .join("")
-  );
-}
-
-function defaultColors(): ExtractedColors {
-  return { background: "#0f172a", text: "#f8fafc", accent: "#6366f1" };
 }
