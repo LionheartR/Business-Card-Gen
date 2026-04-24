@@ -1,12 +1,7 @@
 "use client";
-
 import { useEffect, useRef, useState, forwardRef } from "react";
 import QRCode from "qrcode";
 import { CardData } from "@/types";
-
-interface CardPreviewProps {
-  data: CardData;
-}
 
 function getLuminance(hex: string): number {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -15,10 +10,34 @@ function getLuminance(hex: string): number {
   return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
-const CardPreview = forwardRef<HTMLDivElement, CardPreviewProps>(
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const cleaned = hex.replace("#", "");
+  return {
+    r: parseInt(cleaned.slice(0, 2), 16),
+    g: parseInt(cleaned.slice(2, 4), 16),
+    b: parseInt(cleaned.slice(4, 6), 16),
+  };
+}
+
+const CardPreview = forwardRef<HTMLDivElement, { data: CardData }>(
   ({ data }, ref) => {
-    const [qrDataUrl, setQrDataUrl] = useState<string>("");
+    const [qrDataUrl, setQrDataUrl] = useState("");
     const prevWebsite = useRef<string>("");
+
+    const bg = data.backgroundColor || "#0f172a";
+    const accent = data.accentColor || "#6366f1";
+    const textColor = data.textColor || "#f8fafc";
+    const isDark = getLuminance(bg) < 128;
+    const mutedText = isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)";
+
+    const accentRgb = hexToRgb(accent);
+    // Accent-tinted strip — ties into the card palette instead of using a flat white overlay
+    const stripBg = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.12)`;
+    const stripBorder = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.30)`;
+
+    const name = data.fullName || "Your Name";
+    const title = data.jobTitle || "JOB TITLE";
+    const company = data.companyName || "COMPANY";
 
     useEffect(() => {
       const url = data.website?.trim();
@@ -32,246 +51,171 @@ const CardPreview = forwardRef<HTMLDivElement, CardPreviewProps>(
         width: 120,
         margin: 1,
         color: {
-          dark: data.accentColor || "#000000",
+          // Use textColor so dots always contrast against the card background
+          dark: textColor,
           light: "#ffffff00",
         },
       })
         .then(setQrDataUrl)
         .catch(() => setQrDataUrl(""));
-    }, [data.website, data.accentColor]);
+    }, [data.website, data.accentColor, textColor]);
 
-    const bgLum = getLuminance(data.backgroundColor || "#0f172a");
-    const isDark = bgLum < 128;
-    const textColor = data.textColor || (isDark ? "#f8fafc" : "#0f172a");
-    const accentColor = data.accentColor || "#6366f1";
-
-    // Subtle secondary bg for the right strip
-    const stripBg = isDark
-      ? "rgba(255,255,255,0.07)"
-      : "rgba(0,0,0,0.07)";
-
-    const name = data.fullName || "Your Name";
-    const title = data.jobTitle || "Job Title";
-    const company = data.companyName || "Company";
+    function ContactRow({ icon, label }: { icon: React.ReactNode; label: string }) {
+      return (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: mutedText }}>
+          <span style={{ opacity: 0.7 }}>{icon}</span>
+          <span>{label}</span>
+        </div>
+      );
+    }
 
     return (
       <div
         ref={ref}
         style={{
-          width: "680px",
-          height: "380px",
-          borderRadius: "20px",
-          background: data.backgroundColor || "#0f172a",
-          color: textColor,
-          fontFamily: "'Sora', 'DM Sans', sans-serif",
-          display: "flex",
+          width: 680,
+          height: 380,
+          borderRadius: 20,
           overflow: "hidden",
+          display: "flex",
+          backgroundColor: bg,
+          color: textColor,
+          fontFamily: "'Sora', sans-serif",
           position: "relative",
-          boxShadow: `0 32px 80px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.06)`,
-          transition: "background 0.4s ease, color 0.4s ease",
+          boxShadow: `0 25px 60px rgba(0,0,0,0.4)`,
         }}
       >
-        {/* Decorative top-left arc */}
+        {/* ── decorative arc ── */}
         <svg
-          style={{ position: "absolute", top: 0, left: 0, opacity: 0.12 }}
-          width="220"
-          height="220"
-          viewBox="0 0 220 220"
+          style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0.06 }}
+          viewBox="0 0 680 380"
+          preserveAspectRatio="none"
         >
-          <circle
-            cx="0"
-            cy="0"
-            r="200"
-            fill="none"
-            stroke={accentColor}
-            strokeWidth="40"
-          />
+          <circle cx="140" cy="380" r="320" fill={accent} />
         </svg>
 
-        {/* Left content panel */}
+        {/* ── LEFT PANEL ── */}
         <div
           style={{
             flex: 1,
-            padding: "40px 36px",
+            padding: "36px 32px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
             position: "relative",
-            zIndex: 1,
           }}
         >
-          {/* Logo + Company */}
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          {/* logo + company */}
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {data.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={data.logoUrl}
                 alt="Logo"
-                style={{
-                  width: "44px",
-                  height: "44px",
-                  objectFit: "contain",
-                  borderRadius: "10px",
-                }}
+                style={{ height: 32, maxWidth: 120, objectFit: "contain" }}
               />
             ) : (
               <div
                 style={{
-                  width: "44px",
-                  height: "44px",
-                  borderRadius: "10px",
-                  background: accentColor,
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: accent,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: "18px",
-                  fontWeight: 800,
+                  fontSize: 14,
+                  fontWeight: 700,
                   color: "#fff",
-                  flexShrink: 0,
                 }}
               >
                 {company.charAt(0).toUpperCase()}
               </div>
             )}
-            <span
-              style={{
-                fontSize: "15px",
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-                textTransform: "uppercase",
-                opacity: 0.75,
-              }}
-            >
-              {company}
+            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.12em", opacity: 0.9 }}>
+              {company.toUpperCase()}
             </span>
           </div>
 
-          {/* Name & Title */}
+          {/* name + title */}
           <div>
-            <div
-              style={{
-                fontSize: "34px",
-                fontWeight: 800,
-                lineHeight: 1.1,
-                letterSpacing: "-0.02em",
-                marginBottom: "8px",
-              }}
-            >
+            <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>
               {name}
             </div>
-            <div
-              style={{
-                fontSize: "14px",
-                fontWeight: 500,
-                opacity: 0.65,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-              }}
-            >
-              {title}
+            <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.14em", color: accent }}>
+              {title.toUpperCase()}
             </div>
           </div>
 
-          {/* Contact details */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          {/* contact */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {data.email && (
               <ContactRow
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="2" y="4" width="20" height="16" rx="2"/>
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-                  </svg>
-                }
+                icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>}
                 label={data.email}
-                accent={accentColor}
-                textColor={textColor}
               />
             )}
             {data.phone && (
               <ContactRow
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.9 12.5 19.79 19.79 0 0 1 1.85 3.93 2 2 0 0 1 3.83 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l.91-1.09a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
-                  </svg>
-                }
+                icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>}
                 label={data.phone}
-                accent={accentColor}
-                textColor={textColor}
               />
             )}
             {data.website && (
               <ContactRow
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                  </svg>
-                }
-                label={data.website.replace(/^https?:\/\//, "")}
-                accent={accentColor}
-                textColor={textColor}
+                icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>}
+                label={data.website}
               />
             )}
           </div>
         </div>
 
-        {/* Right strip */}
+        {/* ── RIGHT STRIP ── */}
         <div
           style={{
-            width: "160px",
+            width: 160,
+            // Accent-tinted background — same palette as the card, not a flat white overlay
             background: stripBg,
-            borderLeft: `1px solid rgba(255,255,255,0.06)`,
+            // Soft left border instead of a jarring background change
+            borderLeft: `1px solid ${stripBorder}`,
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: "16px",
+            gap: 12,
             padding: "24px 16px",
             position: "relative",
-            flexShrink: 0,
           }}
         >
-          {/* Accent bar */}
+          {/* accent left-edge rule — reinforces section without splitting the card */}
           <div
             style={{
               position: "absolute",
-              top: 0,
+              top: "15%",
+              bottom: "15%",
               left: 0,
-              right: 0,
-              height: "4px",
-              background: accentColor,
-              borderRadius: "0 0 4px 4px",
+              width: 3,
+              borderRadius: "0 3px 3px 0",
+              background: accent,
+              opacity: 0.8,
             }}
           />
 
           {qrDataUrl ? (
-            <div
-              style={{
-                background: "#fff",
-                borderRadius: "12px",
-                padding: "8px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="QR Code" style={{ width: "90px", height: "90px" }} />
-            </div>
+            <img src={qrDataUrl} alt="QR Code" style={{ width: 90, height: 90 }} />
           ) : (
             <div
               style={{
-                width: "106px",
-                height: "106px",
-                borderRadius: "12px",
-                border: `2px dashed rgba(255,255,255,0.2)`,
+                width: 90,
+                height: 90,
+                border: `2px dashed ${mutedText}`,
+                borderRadius: 8,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: "11px",
-                opacity: 0.4,
+                fontSize: 10,
+                color: mutedText,
                 textAlign: "center",
-                padding: "8px",
+                padding: 8,
               }}
             >
               Enter URL for QR
@@ -280,29 +224,19 @@ const CardPreview = forwardRef<HTMLDivElement, CardPreviewProps>(
 
           <div
             style={{
-              fontSize: "10px",
-              opacity: 0.4,
-              textAlign: "center",
-              letterSpacing: "0.05em",
+              fontSize: 9,
+              letterSpacing: "0.14em",
+              color: mutedText,
               textTransform: "uppercase",
             }}
           >
-            Scan to visit
+            Scan to Visit
           </div>
 
-          {/* Bottom accent dot decoration */}
-          <div style={{ display: "flex", gap: "5px", marginTop: "auto" }}>
-            {[1, 0.5, 0.25].map((op, i) => (
-              <div
-                key={i}
-                style={{
-                  width: "6px",
-                  height: "6px",
-                  borderRadius: "50%",
-                  background: accentColor,
-                  opacity: op,
-                }}
-              />
+          {/* three dots decoration */}
+          <div style={{ display: "flex", gap: 4, position: "absolute", bottom: 16 }}>
+            {[accent, mutedText, mutedText].map((c, i) => (
+              <div key={i} style={{ width: 5, height: 5, borderRadius: "50%", background: c }} />
             ))}
           </div>
         </div>
@@ -313,35 +247,3 @@ const CardPreview = forwardRef<HTMLDivElement, CardPreviewProps>(
 
 CardPreview.displayName = "CardPreview";
 export default CardPreview;
-
-// ─── Sub-component ────────────────────────────────────────────────────────────
-function ContactRow({
-  icon,
-  label,
-  accent,
-  textColor,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  accent: string;
-  textColor: string;
-}) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-      <span style={{ color: accent, flexShrink: 0, opacity: 0.9 }}>{icon}</span>
-      <span
-        style={{
-          fontSize: "12.5px",
-          opacity: 0.8,
-          color: textColor,
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          maxWidth: "320px",
-        }}
-      >
-        {label}
-      </span>
-    </div>
-  );
-}
